@@ -399,3 +399,27 @@ func TestExportRejectsXattrRecord(t *testing.T) {
 		t.Fatalf("want a single tar entry, got err=%v", err)
 	}
 }
+
+func TestExportSkipsSnapshotRoot(t *testing.T) {
+	sink := &fakeSink{}
+	exp := newExporterWithSink("restored-7", sink)
+
+	records := make(chan *connectors.Record, 2)
+	results := make(chan *connectors.Result, 2)
+	records <- &connectors.Record{Pathname: "/", FileInfo: objects.FileInfo{Lname: "/", Lmode: fs.ModeDir | 0o700}}
+	records <- &connectors.Record{Pathname: "/backup", FileInfo: objects.FileInfo{Lname: "backup", Lmode: fs.ModeDir | 0o755}}
+	close(records)
+
+	if err := exp.Export(context.Background(), records, results); err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	for res := range results {
+		if res.Err != nil {
+			t.Fatalf("record %q: %v", res.Record.Pathname, res.Err)
+		}
+	}
+	hdr, err := tar.NewReader(&sink.tarball).Next()
+	if err != nil || hdr.Name != "backup/" {
+		t.Fatalf("first tar entry = %v, %v; want backup/", hdr, err)
+	}
+}

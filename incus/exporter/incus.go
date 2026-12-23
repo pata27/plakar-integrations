@@ -116,6 +116,12 @@ func (p *Exporter) Export(ctx context.Context, records <-chan *connectors.Record
 	// exporters advertising FLAG_EXPORTXATTR (this one does not), so none
 	// arrive in practice.
 	writeRecord := func(p *connectors.Record) error {
+		// kloset always replays the snapshot root first; a tar stream has
+		// no entry for it, so there is nothing to write.
+		if p.Pathname == "/" && p.FileInfo.Lmode.IsDir() {
+			results <- p.Ok()
+			return nil
+		}
 		hdr, err := tarHeader(p)
 		if err != nil {
 			results <- p.Error(err)
